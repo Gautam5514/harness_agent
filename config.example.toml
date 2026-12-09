@@ -1,0 +1,59 @@
+# Copy to config.toml and replace every CHANGE_ME.
+
+[agent]
+model = "claude-sonnet-5-5"        # "claude-opus-5-5" writes better, costs 2x per token
+# search_model = "claude-haiku-5-5"  # cheaper search, found weaker matches in one test
+effort = "low"
+providers = ["anthropic", "groq", "openai", "gemini"]  # tried in this order
+# groq_model = "openai/gpt-oss-120b"
+# openai_model = "gpt-6-luna"
+# gemini_model = "gemini-3.8-flash"
+max_searches = 6                   # per task; lower = cheaper
+tasks = ["jobs", "outreach"]       # also: "clothes", "trends"
+
+[profile]
+name = "CHANGE_ME"
+target_role = "CHANGE_ME"          # e.g. "Full Stack Developer"
+experience_years = "CHANGE_ME"
+skills = ["CHANGE_ME"]
+location = "CHANGE_ME"             # e.g. "Bengaluru or remote"
+built = ["CHANGE_ME"]              # things you made, one line each
+links = ["CHANGE_ME"]              # portfolio, GitHub
+
+[volume]
+daily_target = 0                   # 0 = no volume target; quality first
+max_batches = 12                   # searches per day
+daily_budget_usd = 4               # stop for the day after about this much API spend
+
+[jobs]
+sources = ["Unstop", "foundit", "Wellfound", "Cutshort", "Instahyre", "YC Work at a Startup"]
+max_results = 15
+min_score_to_email = 85            # only near-perfect matches get an email
+min_score_to_list = 75             # weaker ones are not even listed
+max_years_required = 2             # skip roles asking for more
+max_tailored_resumes = 10           # for portal applications, per run
+
+[outreach]
+focus = "early-stage startups in India or remote"
+max_results = 10
+
+[email]
+auto_send = false                  # true = send verified drafts without asking
+daily_limit = 10                   # emails per day, best fits only
+send_gap_seconds = 60              # pause between emails
+send_from = ""                     # sending Gmail address
+contact_email = ""                 # shown in signature; replies go here
+exclude_companies = []             # e.g. your current employer
+send_report_to_me = true
+
+[clothes]
+brands = ["Snitch", "Zara", "H&M"]
+style = "smart casual"
+size = "M"
+budget_inr = 3000
+max_results = 8
+
+[content]
+type = "blog and vlog"
+topic = "tech and developer life"
+region = "IN"
