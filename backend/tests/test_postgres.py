@@ -227,6 +227,28 @@ class Neon(unittest.TestCase):
         listed = self.files.s3.list_objects_v2(Bucket=self.files.bucket, Prefix=f"coaches/{a}/")
         self.assertEqual(listed.get("KeyCount", 0), 0, key)
 
+    def test_parallel_first_sign_in_creates_one_coach(self):
+        # regression: the dashboard's first load calls several endpoints at once
+        sub, email = f"race-{uuid.uuid4()}", f"race-{uuid.uuid4().hex[:8]}@example.com"
+        ids, errors = [], []
+
+        def first_request():
+            try:
+                ids.append(self.store.coach_for_auth(sub, email, "Race"))
+            except Exception as error:
+                errors.append(error)
+
+        threads = [threading.Thread(target=first_request) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.addCleanup(self.store.delete_coach, ids[0])
+        self.assertEqual(errors, [])
+        self.assertEqual(len(set(ids)), 1)
+        with self.assertRaises(PermissionError):  # another login can't take this email
+            self.store.coach_for_auth(f"other-{uuid.uuid4()}", email)
+
     def test_file_keys_cannot_escape_the_coach_folder(self):
         self.assertEqual(self.files.key("c1", "reports", "../../x.md"),
                          "coaches/c1/reports/.._.._x.md")

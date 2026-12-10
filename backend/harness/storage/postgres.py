@@ -230,9 +230,11 @@ class PostgresStorage:
 
     def job(self, coach_id, job_id):
         with self.pool.connection() as conn:
-            return conn.execute("SELECT id, kind, status, cost_usd, message, created_at, "
-                                "finished_at FROM jobs WHERE id = %s AND coach_id = %s",
-                                (job_id, coach_id)).fetchone()
+            return conn.execute(
+                "SELECT j.id, j.kind, j.status, j.cost_usd, j.message, j.created_at, "
+                "j.finished_at, r.id AS report_id FROM jobs j "
+                "LEFT JOIN reports r ON r.job_id = j.id AND r.coach_id = j.coach_id "
+                "WHERE j.id = %s AND j.coach_id = %s", (job_id, coach_id)).fetchone()
 
     def requeue_stuck(self, minutes=15):
         """Jobs left 'running' by a crashed worker go back to the queue (once)."""
@@ -263,8 +265,14 @@ class PostgresStorage:
                 "WHERE coaches.auth_user_id IS NULL AND %s RETURNING id",
                 (email.strip(), (name or "").strip()[:200], auth_user_id,
                  bool(email_verified))).fetchone()
-            if not row:  # the email belongs to a different sign-in account
-                raise PermissionError("This email is already linked to another account.")
+            if not row:
+                # Either a parallel first request for this same user created the row a
+                # moment ago (the dashboard loads several things at once), or the
+                # email really belongs to a different sign-in account.
+                row = conn.execute("SELECT id FROM coaches WHERE auth_user_id = %s "
+                                   "AND deleted_at IS NULL", (auth_user_id,)).fetchone()
+                if not row:
+                    raise PermissionError("This email is already linked to another account.")
             return str(row["id"])
 
     def set_daily_limit(self, coach_id, usd):

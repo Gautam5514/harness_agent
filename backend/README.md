@@ -51,7 +51,7 @@ Files and env:
 Setup:
 
 ```bash
-cd saas
+cd backend
 python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 neon checkout dev --create        # work on a dev branch, never production
 .venv/bin/python -m harness.db migrate
@@ -150,11 +150,11 @@ Anthropic API key was rejected." It never contains a key.
 ## Try it locally
 
 ```bash
-cd saas
-../.venv/bin/python -m harness question "Is the 75 Hard trend dying?" \
+cd backend
+.venv/bin/python -m harness question "Is the 75 Hard trend dying?" \
     --profile examples/fitness_coach.toml --env ../.env --searches 3 --limit 0.5
-../.venv/bin/python -m harness brief --days 7 --profile examples/fitness_coach.toml --env ../.env
-../.venv/bin/python -m harness competitor "Fittr" --profile examples/fitness_coach.toml --env ../.env
+.venv/bin/python -m harness brief --days 7 --profile examples/fitness_coach.toml --env ../.env
+.venv/bin/python -m harness competitor "Fittr" --profile examples/fitness_coach.toml --env ../.env
 ```
 
 A question with 3 searches costs about $0.15 on the coach's key.
@@ -162,8 +162,8 @@ A question with 3 searches costs about $0.15 on the coach's key.
 ## Tests
 
 ```bash
-cd saas
-../.venv/bin/python -m unittest discover -s tests -v
+cd backend
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 These tests run offline, with no network calls and no cost. Between them they cover:

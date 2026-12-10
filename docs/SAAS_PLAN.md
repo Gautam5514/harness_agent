@@ -293,7 +293,7 @@ Because coaches bring their own key, your cost per coach is small: servers, data
 ## 11. Roadmap
 
 ### Phase 0: Prepare the code (1 week) ✅ done 10 Dec 2026
-The new engine is in `saas/` on the `saas` branch. The personal agent is unchanged and still runs. See `saas/README.md`.
+The new engine is in `backend/` on the `saas` branch. The personal agent is unchanged and still runs. See `backend/README.md`.
 
 - [x] Commit the current code to git and tag it `personal-v1`.
 - [x] Split `agent.py` into a package: `engine/` (research, providers, cleaning), `tasks/` and `storage/`.
@@ -308,7 +308,7 @@ The new engine is in `saas/` on the `saas` branch. The personal agent is unchang
 - [x] Telegram webhook server for many bots: Option B (BotFather token) done. Option A (Managed Bots) comes later.
 - [x] Task types: `question`, `brief`, `competitor` (`report` comes later)
 - [x] Findings memory with "only what's new"
-- [ ] Next.js pages: sign-up, onboarding wizard, reports list, report page, settings
+- [x] Next.js pages: sign-up and sign-in, setup checklist, ask research, reports list, report page, settings (profile, keys, Telegram, account)
 - [ ] Weekly brief scheduler
 - [ ] Sentry, backups, and a tenant-isolation test
 - [ ] Terms, privacy policy, and a cost explanation page

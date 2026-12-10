@@ -1,6 +1,6 @@
 """Offline tests for the SaaS engine. No network, no real keys, no cost.
 
-Run from the saas/ folder:  ../.venv/bin/python -m unittest discover -s tests -v
+Run from the backend/ folder:  .venv/bin/python -m unittest discover -s tests -v
 """
 
 import datetime as dt
