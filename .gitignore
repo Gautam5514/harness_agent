@@ -1,8 +1,10 @@
-.env
-config.toml
-resume.pdf
-data/
-reports/
+# Python
 .venv/
 __pycache__/
-resumes/
+*.pyc
+
+# Secrets, in any folder (examples are fine)
+.env
+.env.*
+!.env.example
+secrets.env

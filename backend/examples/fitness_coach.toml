@@ -1,0 +1,11 @@
+# Example coach profile. In the SaaS this comes from the onboarding form.
+niche = "Online fat-loss coaching for working women in India"
+audience = "Women aged 25-40 in metro cities, desk jobs, pay ₹3,000-₹15,000 for a program"
+offers = ["12-week fat-loss program with weekly calls, ₹12,000", "Monthly WhatsApp check-in plan, ₹2,500"]
+competitors = ["Fittr", "HealthifyMe coaching", "Cult.fit online"]
+channels = ["Instagram reels", "YouTube shorts", "Referrals"]
+region = "India"
+language = "English"
+topics_include = ["nutrition trends", "Instagram algorithm", "pricing of online programs", "GLP-1 drugs and coaching"]
+topics_exclude = ["bodybuilding competitions"]
+tone = "Simple, practical, no jargon"
