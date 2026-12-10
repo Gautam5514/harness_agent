@@ -1,0 +1,6 @@
+.neon
+node_modules/
+.env.local
+secrets.env
+.venv/
+__pycache__/

@@ -153,8 +153,8 @@ These choices fit skills you already have: Python, FastAPI, Next.js, Postgres an
 |---|---|---|
 | Web app | **Next.js** with Tailwind and shadcn/ui | You know it. Fast to build a clean dashboard. |
 | API | **FastAPI** | Same language as the agent, so `agent.py` can be imported directly. |
-| Database | **Postgres** (Neon or Supabase) | Managed, has backups, and row-level security adds a second tenant-isolation guard. |
-| Queue and worker | **Redis** with **arq** or **RQ** | Research takes 1 to 5 minutes, so it can't run inside a web request. |
+| Database | **Postgres on Neon** (chosen), plus Neon Object Storage for files | Managed, has backups, and row-level security adds a second tenant-isolation guard. |
+| Queue and worker | **Postgres jobs table** (`FOR UPDATE SKIP LOCKED`); chosen in Phase 1 | Research takes 1 to 5 minutes, so it can't run inside a web request. One less service than Redis. |
 | Auth | Supabase Auth, Clerk or Better Auth | Don't build login yourself. |
 | File storage | S3-compatible storage (Cloudflare R2, Supabase Storage) | Uploads and PDFs |
 | Secrets | Envelope encryption with a cloud KMS (AWS KMS or GCP KMS) | See section 7 |
@@ -302,12 +302,12 @@ The new engine is in `saas/` on the `saas` branch. The personal agent is unchang
 - [x] Make the existing 30 tests pass on the new structure.
 
 ### Phase 1: MVP for 5 to 10 pilot coaches (3 to 5 weeks)
-- [ ] Postgres schema (section 8) and migrations
+- [x] Postgres schema (section 8) and migrations
 - [ ] FastAPI with auth, profile, keys (encrypted), bots and reports endpoints
-- [ ] Worker and queue, with one job per coach, spend caps and timeouts
+- [x] Worker and queue, with one job per coach, spend caps and timeouts
 - [ ] Telegram webhook server for many bots: Option B first, then Option A after the prototype works
 - [ ] Task types: `question`, `brief`, `competitor`, `report`
-- [ ] Findings memory with "only what's new"
+- [x] Findings memory with "only what's new"
 - [ ] Next.js pages: sign-up, onboarding wizard, reports list, report page, settings
 - [ ] Weekly brief scheduler
 - [ ] Sentry, backups, and a tenant-isolation test

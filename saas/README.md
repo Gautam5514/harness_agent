@@ -1,4 +1,4 @@
-# Harness for coaches: engine (Phase 0)
+# Harness for coaches: backend
 
 The research engine for the SaaS version, separate from the personal agent in the
 folder above. See [../docs/SAAS_PLAN.md](../docs/SAAS_PLAN.md) for the full plan.
@@ -25,6 +25,56 @@ harness/
 examples/fitness_coach.toml
 tests/test_engine.py
 ```
+
+## Phase 1: database and file storage (Neon)
+
+The app runs on Neon project `dry-river-65771206` (aws-us-east-2):
+
+- **Postgres 18:**
+  - coaches, profiles, encrypted API keys, bots, jobs, reports, findings and schedules
+  - schema in `harness/db/migrations/`
+  - the jobs table is also the work queue (`FOR UPDATE SKIP LOCKED`), so there's no Redis
+  - a unique index allows only one running job per coach
+- **Object Storage:**
+  - private bucket `assets`, declared in `neon.ts`
+  - report copies are stored at `coaches/<coach_id>/reports/<id>.md` and shared through presigned links
+
+Files and env:
+
+| File | What | In git? |
+|---|---|---|
+| `neon.ts` | Neon services (bucket, branch policy) | yes |
+| `.neon` | which project and branch this folder uses | no |
+| `.env.local` | `DATABASE_URL`, `AWS_*`, pulled by `neon deploy` / `neon checkout` | no |
+| `secrets.env` | `HARNESS_MASTER_KEYS` encrypts coach API keys. **Back it up**: if you lose it, stored keys can't be decrypted. | no |
+
+Setup:
+
+```bash
+cd saas
+python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
+neon checkout dev --create        # work on a dev branch, never production
+.venv/bin/python -m harness.db migrate
+.venv/bin/python -m harness.worker   # runs queued jobs
+```
+
+Tests on the dev branch (real Postgres and bucket, fake AI, no cost):
+
+```bash
+HARNESS_TEST_DB=1 PYTHONPATH=tests .venv/bin/python -m unittest tests.test_postgres -v
+```
+
+These tests cover:
+
+- keys are stored encrypted and bound to their coach (a copied ciphertext won't decrypt)
+- master-key rotation
+- one running job per coach, enforced by the database
+- parallel workers never claim the same job
+- stuck jobs are requeued, then marked failed
+- full run: report, findings, bucket file and spend are all saved
+- coach isolation
+- deleting a coach removes their rows and files
+- file paths can't escape the coach's folder
 
 ## Use it from code
 
