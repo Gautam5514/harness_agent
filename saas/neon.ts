@@ -2,7 +2,7 @@ import { defineConfig } from "@neon/config/v1";
 
 export default defineConfig({
   // Declare your Neon services here
-  auth: false,
+  auth: true, // Managed Better Auth: coaches sign in; FastAPI verifies the JWT via JWKS
   buckets: {
     // "private" is the default; use "public_read" for anonymous reads
     assets: { access: "private" },

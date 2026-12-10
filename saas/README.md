@@ -76,6 +76,59 @@ These tests cover:
 - deleting a coach removes their rows and files
 - file paths can't escape the coach's folder
 
+## Phase 1: API and Telegram
+
+```bash
+.venv/bin/uvicorn harness.api:app --port 8000   # API + Telegram webhook
+.venv/bin/python -m harness.worker              # runs research jobs, sends results to Telegram
+```
+
+**Sign-in:** Neon Auth (Managed Better Auth, `auth: true` in `neon.ts`).
+- The dashboard sends `Authorization: Bearer <JWT>`.
+- The API checks the EdDSA signature, expiry, issuer and audience against `NEON_AUTH_JWKS_URL`. Banned users are refused.
+- A coach row is created on first sign-in.
+
+**Endpoints**
+
+| | |
+|---|---|
+| `GET/DELETE /api/me` | account and setup status; delete everything |
+| `GET/PUT /api/profile` | business profile |
+| `GET /api/keys`, `PUT/DELETE /api/keys/{provider}` | key is checked first (free call); only the hint is ever returned |
+| `PUT /api/limits` | daily spend limit |
+| `POST /api/jobs`, `GET /api/jobs/{id}` | queue research from the dashboard |
+| `GET /api/reports`, `GET /api/reports/{id}` | reports with findings and a 10-minute download link |
+| `PUT /api/findings/{id}/feedback` | useful / wrong |
+| `GET/POST/DELETE /api/bot`, `POST /api/bot/pairing` | connect a BotFather token, pairing link |
+| `POST /tg/{bot_id}` | Telegram webhook |
+
+**Telegram flow**
+
+1. The coach pastes their BotFather token.
+2. The API checks it with `getMe`, stores it encrypted, and calls `setWebhook` with a random secret for that bot. Only the secret's hash is stored.
+3. The dashboard shows a link, `t.me/<bot>?start=<code>`. One tap pairs the coach's chat. Codes expire after 24 hours.
+4. After pairing, the bot answers only the owner.
+5. The coach can send:
+   - any question
+   - `/brief [days]`
+   - `/competitor <name>`
+   - `/status`
+   - `/help`
+6. A message queues a job, at most 3 waiting per coach.
+7. The worker sends the answer, plus the full report as a `.md` file.
+
+**Webhook safety:**
+- An unknown bot, or a wrong or missing secret, gets the same 401 response.
+- Telegram retries of the same `update_id` are ignored.
+- Bodies over 1 MB are refused.
+- Errors still answer 200, so Telegram doesn't retry forever.
+
+Needs `HARNESS_PUBLIC_URL=https://…` (Telegram only calls HTTPS). Optional:
+`HARNESS_WEB_ORIGINS` (CORS for the dashboard), `HARNESS_ENV=production` (hides /docs).
+
+Tests: `tests/test_bot_auth.py` (offline) and `tests/test_api.py` (Neon dev branch,
+real Neon Auth sign-in, fake Telegram and AI).
+
 ## Use it from code
 
 ```python

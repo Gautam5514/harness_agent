@@ -56,10 +56,12 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from .db import pool
     from .files import Files
+    from .bot import make_notifier
     from .storage.postgres import PostgresStorage
     connections = pool()
     try:
-        run_forever(PostgresStorage(connections, Files()))
+        storage = PostgresStorage(connections, Files())
+        run_forever(storage, notify=make_notifier(storage))
     finally:
         connections.close()
 

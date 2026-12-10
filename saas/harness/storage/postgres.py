@@ -242,3 +242,127 @@ class PostgresStorage:
                 "error = CASE WHEN attempts >= 2 THEN 'stuck' ELSE error END "
                 "WHERE status = 'running' AND started_at < now() - make_interval(mins => %s)",
                 (minutes,))
+
+    # ---------- sign-in (Neon Auth) ----------
+
+    def coach_for_auth(self, auth_user_id, email, name="", email_verified=False):
+        """The coach for a signed-in Neon Auth user; created on first sign-in.
+
+        An existing coach row with the same email (made by an admin, not yet linked)
+        is only taken over when the email is verified, so nobody can claim another
+        person's account by signing up with their address.
+        """
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT id FROM coaches WHERE auth_user_id = %s "
+                               "AND deleted_at IS NULL", (auth_user_id,)).fetchone()
+            if row:
+                return str(row["id"])
+            row = conn.execute(
+                "INSERT INTO coaches (email, name, auth_user_id) VALUES (lower(%s), %s, %s) "
+                "ON CONFLICT (email) DO UPDATE SET auth_user_id = EXCLUDED.auth_user_id "
+                "WHERE coaches.auth_user_id IS NULL AND %s RETURNING id",
+                (email.strip(), (name or "").strip()[:200], auth_user_id,
+                 bool(email_verified))).fetchone()
+            if not row:  # the email belongs to a different sign-in account
+                raise PermissionError("This email is already linked to another account.")
+            return str(row["id"])
+
+    def set_daily_limit(self, coach_id, usd):
+        with self.pool.connection() as conn:
+            conn.execute("UPDATE coaches SET daily_limit_usd = %s WHERE id = %s", (usd, coach_id))
+
+    # ---------- Telegram bots ----------
+
+    def connect_bot(self, coach_id, telegram_bot_id, username, token, webhook_secret_hash,
+                    pairing_code):
+        cipher, version = vault.encrypt(token, owner=coach_id, purpose="bot_token")
+        with self.pool.connection() as conn:
+            taken = conn.execute("SELECT coach_id FROM bots WHERE telegram_bot_id = %s",
+                                 (telegram_bot_id,)).fetchone()
+            if taken and str(taken["coach_id"]) != coach_id:
+                raise PermissionError("This bot is already connected to another account.")
+            conn.execute(
+                "INSERT INTO bots (coach_id, telegram_bot_id, username, token_cipher, key_version, "
+                "webhook_secret_hash, pairing_code, pairing_created_at, status) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, now(), 'pending') "
+                "ON CONFLICT (coach_id) DO UPDATE SET telegram_bot_id = EXCLUDED.telegram_bot_id, "
+                "username = EXCLUDED.username, token_cipher = EXCLUDED.token_cipher, "
+                "key_version = EXCLUDED.key_version, webhook_secret_hash = EXCLUDED.webhook_secret_hash, "
+                "pairing_code = EXCLUDED.pairing_code, pairing_created_at = now(), "
+                "owner_chat_id = NULL, status = 'pending', last_update_id = NULL",
+                (coach_id, telegram_bot_id, username, cipher, version, webhook_secret_hash,
+                 pairing_code))
+
+    def bot(self, coach_id):
+        """Bot info for the dashboard. No token."""
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT telegram_bot_id, username, status, owner_chat_id IS NOT NULL AS paired, "
+                "pairing_code FROM bots WHERE coach_id = %s", (coach_id,)).fetchone()
+
+    def bot_by_telegram_id(self, telegram_bot_id):
+        """For the webhook: the bot row incl. secret hash. Token stays encrypted."""
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT b.coach_id, b.telegram_bot_id, b.username, b.webhook_secret_hash, "
+                "b.owner_chat_id, b.pairing_code, b.pairing_created_at, b.status "
+                "FROM bots b JOIN coaches c ON c.id = b.coach_id "
+                "WHERE b.telegram_bot_id = %s AND c.deleted_at IS NULL",
+                (telegram_bot_id,)).fetchone()
+        if row:
+            row["coach_id"] = str(row["coach_id"])
+        return row
+
+    def bot_token(self, coach_id):
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT token_cipher, key_version FROM bots WHERE coach_id = %s",
+                               (coach_id,)).fetchone()
+        if not row:
+            return None
+        return vault.decrypt(row["token_cipher"], row["key_version"], owner=coach_id,
+                             purpose="bot_token")
+
+    def claim_update(self, telegram_bot_id, update_id):
+        """True the first time an update_id is seen for a bot; False on Telegram retries."""
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "UPDATE bots SET last_update_id = %s WHERE telegram_bot_id = %s "
+                "AND (last_update_id IS NULL OR last_update_id < %s)",
+                (update_id, telegram_bot_id, update_id))
+            return cur.rowcount == 1
+
+    def pair_bot(self, coach_id, chat_id, code):
+        """Set the owner chat if the code matches and is under 24 hours old."""
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "UPDATE bots SET owner_chat_id = %s, status = 'active', pairing_code = NULL "
+                "WHERE coach_id = %s AND owner_chat_id IS NULL AND pairing_code = %s "
+                "AND pairing_created_at > now() - interval '24 hours'",
+                (chat_id, coach_id, code))
+            return cur.rowcount == 1
+
+    def new_pairing_code(self, coach_id, code):
+        with self.pool.connection() as conn:
+            conn.execute("UPDATE bots SET pairing_code = %s, pairing_created_at = now(), "
+                         "owner_chat_id = NULL, status = 'pending' WHERE coach_id = %s",
+                         (code, coach_id))
+
+    def disconnect_bot(self, coach_id):
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM bots WHERE coach_id = %s", (coach_id,))
+
+    # ---------- dashboard helpers ----------
+
+    def open_jobs(self, coach_id):
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT id, kind, status, created_at FROM jobs WHERE coach_id = %s "
+                "AND status IN ('queued', 'running') ORDER BY id", (coach_id,)).fetchall()
+
+    def set_feedback(self, coach_id, finding_id, feedback):
+        if feedback not in ("useful", "wrong", None):
+            raise ValueError("feedback must be 'useful' or 'wrong'.")
+        with self.pool.connection() as conn:
+            cur = conn.execute("UPDATE findings SET feedback = %s, feedback_at = now() "
+                               "WHERE id = %s AND coach_id = %s", (feedback, finding_id, coach_id))
+            return cur.rowcount == 1

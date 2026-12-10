@@ -155,7 +155,7 @@ These choices fit skills you already have: Python, FastAPI, Next.js, Postgres an
 | API | **FastAPI** | Same language as the agent, so `agent.py` can be imported directly. |
 | Database | **Postgres on Neon** (chosen), plus Neon Object Storage for files | Managed, has backups, and row-level security adds a second tenant-isolation guard. |
 | Queue and worker | **Postgres jobs table** (`FOR UPDATE SKIP LOCKED`); chosen in Phase 1 | Research takes 1 to 5 minutes, so it can't run inside a web request. One less service than Redis. |
-| Auth | Supabase Auth, Clerk or Better Auth | Don't build login yourself. |
+| Auth | **Neon Auth** (Managed Better Auth), chosen | Don't build login yourself. The API verifies its JWTs. |
 | File storage | S3-compatible storage (Cloudflare R2, Supabase Storage) | Uploads and PDFs |
 | Secrets | Envelope encryption with a cloud KMS (AWS KMS or GCP KMS) | See section 7 |
 | Payments | **Razorpay** for India, **Stripe** or Lemon Squeezy for international | Coaches pay you a subscription. They pay their AI provider directly. |
@@ -303,10 +303,10 @@ The new engine is in `saas/` on the `saas` branch. The personal agent is unchang
 
 ### Phase 1: MVP for 5 to 10 pilot coaches (3 to 5 weeks)
 - [x] Postgres schema (section 8) and migrations
-- [ ] FastAPI with auth, profile, keys (encrypted), bots and reports endpoints
+- [x] FastAPI with auth, profile, keys (encrypted), bots and reports endpoints
 - [x] Worker and queue, with one job per coach, spend caps and timeouts
-- [ ] Telegram webhook server for many bots: Option B first, then Option A after the prototype works
-- [ ] Task types: `question`, `brief`, `competitor`, `report`
+- [x] Telegram webhook server for many bots: Option B (BotFather token) done. Option A (Managed Bots) comes later.
+- [x] Task types: `question`, `brief`, `competitor` (`report` comes later)
 - [x] Findings memory with "only what's new"
 - [ ] Next.js pages: sign-up, onboarding wizard, reports list, report page, settings
 - [ ] Weekly brief scheduler
