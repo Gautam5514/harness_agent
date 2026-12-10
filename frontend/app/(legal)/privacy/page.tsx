@@ -33,7 +33,7 @@ export default function PrivacyPage() {
         <li><strong>Neon</strong> (database, sign-in and file storage, on AWS in the United States).</li>
         <li><strong>The AI provider you choose</strong> (Anthropic, OpenAI, Groq or Google), under your own key and its terms. Your profile and question are sent to it to do the research.</li>
         <li><strong>Telegram</strong>, to deliver messages to your bot.</li>
-        <li><strong>Our hosting and error-monitoring providers</strong>, which run the app. Error reports contain technical details only, never your keys, messages or reports.</li>
+        <li><strong>Our hosting and error-monitoring providers</strong>, which run the app. Error reports contain technical details only, never your keys, messages or reports; when an error happens on a page, a short screen recording with all text and inputs hidden may be included.</li>
       </ul>
       <p>Research reads public web pages. We don&apos;t log in to any site on your behalf.</p>
 

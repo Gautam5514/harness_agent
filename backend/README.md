@@ -139,11 +139,16 @@ real Neon Auth sign-in, fake Telegram and AI).
 - The result goes to their Telegram, if one is connected, and always to Reports.
 - No extra process is needed: running the worker is enough.
 
-**Error reports (Sentry).**
-- Set `SENTRY_DSN`, plus `HARNESS_ENV=production`, for the API and the worker. Without the DSN it stays off.
-- What gets sent: error types, stack traces and log lines (`harness/monitoring.py`).
-- Never sent: request bodies, headers, cookies, stack variables or AI prompts.
-- Anything shaped like an API key, bot token, JWT or database URL is masked as `[hidden]`.
+**Monitoring (Sentry, org `repairshop`, project `harness-server`).**
+- Set `SENTRY_DSN` for the API and the worker, plus `HARNESS_ENV=production` and `HARNESS_RELEASE=<git sha>` in production. Without the DSN it stays off.
+- What gets sent (`harness/monitoring.py`):
+  - errors
+  - log lines (INFO and up)
+  - traces: 100% locally, 10% in production
+  - AI call stats: model, time and tokens
+  - a worker heartbeat (cron monitor `harness-worker`), so Sentry alerts when the worker stops
+- Never sent: request bodies, headers, cookies, stack variables, SQL values or AI prompts and answers.
+- Anything shaped like an API key, bot token, JWT or database URL is masked as `[hidden]` in every event, span, log and breadcrumb.
 
 **Backups.** There are two layers:
 1. Neon point-in-time restore. It covers everything, including sign-in data. Restore to a new branch from the Neon console or with `neon branches restore`.

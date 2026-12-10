@@ -36,7 +36,8 @@ def handle(storage, job, notify=None):
 
 
 def sweep(storage):
-    """Once a minute: put crashed jobs back in the queue and start due weekly briefs."""
+    """Once a minute: put crashed jobs back in the queue, start due weekly briefs,
+    and tell Sentry the worker is alive."""
     for task in ("requeue_stuck", "enqueue_due_briefs"):
         try:
             result = getattr(storage, task)()
@@ -44,6 +45,10 @@ def sweep(storage):
                 log.info("queued %d weekly brief(s)", len(result))
         except Exception as error:  # a DB hiccup must not stop the worker
             log.error("%s failed: %s", task, type(error).__name__)
+    try:
+        monitoring.checkin()
+    except Exception:
+        pass
 
 
 def run_forever(storage, notify=None, idle_seconds=2.0):

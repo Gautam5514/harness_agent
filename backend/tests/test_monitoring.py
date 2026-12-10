@@ -1,7 +1,9 @@
 """Offline: error reports never carry secrets; the worker sweep survives DB errors."""
 
 import json
+import os
 import unittest
+from unittest import mock
 
 from harness import monitoring, worker
 
@@ -31,7 +33,9 @@ class Scrub(unittest.TestCase):
         self.assertNotIn(BOT, crumb["message"])
 
     def test_off_without_dsn(self):
-        self.assertFalse(monitoring.setup("test"))
+        with mock.patch.dict(os.environ, {"SENTRY_DSN": ""}):
+            self.assertFalse(monitoring.setup("test"))
+            monitoring.checkin()   # no-op, no error
 
 
 class Sweep(unittest.TestCase):

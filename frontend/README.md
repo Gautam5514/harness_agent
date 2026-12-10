@@ -46,3 +46,18 @@ backend sits inside `<Suspense>`, and goes through `requestTime()` first
 (`lib/auth/server.ts`).
 
 Later: Google sign-in (`auth.signIn.social({ provider: "google" })`), once enabled in Neon Auth.
+
+## Monitoring (Sentry)
+
+Project `harness-frontend` in org `repairshop`. Setup lives in four files:
+- `instrumentation-client.ts`: the browser
+- `sentry.server.config.ts` and `sentry.edge.config.ts`: the Next server
+- `lib/sentry-options.ts`: settings shared by all three
+
+What it records:
+- Errors from the browser, Server Components, Server Actions and the proxy.
+- Traces: 100% locally, 10% in production.
+- Session Replay, only for sessions that hit an error, with all text, inputs and images hidden.
+- No headers, cookies, bodies, query strings or user info.
+
+Set `NEXT_PUBLIC_SENTRY_DSN`. For readable production stack traces, also set `SENTRY_AUTH_TOKEN` at build time (Vercel env), and never commit it.

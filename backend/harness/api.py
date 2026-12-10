@@ -86,6 +86,8 @@ class ScheduleIn(BaseModel):
 def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_key,
                public_url=None):
     state = {"storage": storage}
+    if storage is None:  # the real server; tests pass their own storage and stay offline
+        monitoring.setup("api")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -374,5 +376,4 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
 
 
 env.load()  # local .env.local / secrets.env; real env vars win
-monitoring.setup("api")
 app = create_app()
