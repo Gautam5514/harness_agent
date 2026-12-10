@@ -3,14 +3,6 @@
 __pycache__/
 *.pyc
 
-# Personal agent: private data and keys
-/personal/.env
-/personal/config.toml
-/personal/data/
-/personal/reports/
-/personal/resumes/
-/personal/resume.pdf
-
 # Secrets, in any folder (examples are fine)
 .env
 .env.*

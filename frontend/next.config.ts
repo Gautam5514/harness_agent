@@ -4,7 +4,7 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // this folder is the app root (the repo also holds backend/ and the personal agent)
+  // this folder is the app root (the repo also holds backend/)
   outputFileTracingRoot: path.join(__dirname),
   cacheComponents: true,
   partialPrefetching: true,

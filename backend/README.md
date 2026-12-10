@@ -1,7 +1,6 @@
 # Harness for coaches: backend
 
-The research engine for the SaaS version, separate from the personal agent in
-`../personal/`. See [../docs/SAAS_PLAN.md](../docs/SAAS_PLAN.md) for the full plan.
+The research engine for the SaaS version. See [../docs/SAAS_PLAN.md](../docs/SAAS_PLAN.md) for the full plan.
 
 Nothing here reads `.env`, `config.toml` or global state. Every job is given one
 coach's profile, keys and limits, so many coaches can share one server safely.

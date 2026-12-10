@@ -5,7 +5,6 @@
 | [`backend/`](backend/README.md) | SaaS API, research engine, Telegram webhook, worker, database (Neon) | Python, FastAPI |
 | [`frontend/`](frontend/README.md) | Coach dashboard: sign-in, onboarding, research, reports, settings | Next.js 16, TypeScript |
 | [`docs/`](docs/SAAS_PLAN.md) | Product and architecture plan | Markdown |
-| [`personal/`](personal/README.md) | The original personal agent (job search, outreach); separate from the SaaS | Python |
 
 Run the SaaS locally (3 terminals):
 

@@ -293,7 +293,7 @@ Because coaches bring their own key, your cost per coach is small: servers, data
 ## 11. Roadmap
 
 ### Phase 0: Prepare the code (1 week) ✅ done 10 Dec 2026
-The new engine is in `backend/` on the `saas` branch. The personal agent is unchanged and still runs. See `backend/README.md`.
+The new engine is in `backend/` on the `saas` branch. The original personal agent was removed from this branch (it stays on `main` and in the `personal-v1` tag). See `backend/README.md`.
 
 - [x] Commit the current code to git and tag it `personal-v1`.
 - [x] Split `agent.py` into a package: `engine/` (research, providers, cleaning), `tasks/` and `storage/`.
