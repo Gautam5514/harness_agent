@@ -249,6 +249,113 @@ class Neon(unittest.TestCase):
         with self.assertRaises(PermissionError):  # another login can't take this email
             self.store.coach_for_auth(f"other-{uuid.uuid4()}", email)
 
+    # ---------- weekly brief ----------
+
+    MONDAY_0930_IST = dt.datetime(2026, 12, 14, 4, 0, tzinfo=dt.timezone.utc)
+
+    def due(self, now, coaches):
+        return [str(r["coach_id"]) for r in self.store.enqueue_due_briefs(now)
+                if str(r["coach_id"]) in coaches]
+
+    def test_weekly_brief_runs_once_on_its_day_and_hour_in_the_coach_time_zone(self):
+        a, early, ny, off, nokey = (self.coach(), self.coach(), self.coach(), self.coach(),
+                                    self.coach(keys=False))
+        mine = {a, early, ny, off, nokey}
+        self.store.set_schedule(a, True, 0, 9, days=7, timezone="Asia/Kolkata")
+        self.store.set_schedule(early, True, 0, 10, timezone="Asia/Kolkata")
+        self.store.set_schedule(ny, True, 0, 9, timezone="America/New_York")  # still Sunday there
+        self.store.set_schedule(off, False, 0, 9, timezone="Asia/Kolkata")
+        self.store.set_schedule(nokey, True, 0, 9, timezone="Asia/Kolkata")
+        now = self.MONDAY_0930_IST
+
+        self.assertEqual(self.due(now - dt.timedelta(days=1), mine), [])   # Sunday
+        self.assertEqual(self.due(now, mine), [a])                          # only a, once
+        self.assertEqual(self.due(now + dt.timedelta(minutes=20), mine), [])  # 09:50
+        [job] = self.store.open_jobs(a)
+        row = self.sql("SELECT kind, args, source FROM jobs WHERE id = %s", (job["id"],))[0]
+        self.assertEqual((row["kind"], row["args"], row["source"]), ("brief", {"days": 7}, "schedule"))
+        self.assertEqual(self.store.open_jobs(nokey), [])   # no key: skipped, not failed
+        self.assertEqual(self.due(now + dt.timedelta(hours=1), mine), [early])  # 10:30 IST
+        self.assertEqual(self.due(now + dt.timedelta(hours=14), mine), [ny])    # Mon 09:00 NY
+        week = now + dt.timedelta(days=7)
+        self.assertEqual(self.due(week, mine), [a])                         # next Monday
+        self.assertEqual(set(self.due(week + dt.timedelta(hours=14), mine)), {early, ny})
+
+    def test_weekly_brief_with_parallel_workers_queues_one_job(self):
+        a = self.coach()
+        self.store.set_schedule(a, True, 0, 9, timezone="Asia/Kolkata")
+        found = []
+        threads = [threading.Thread(target=lambda: found.extend(self.due(self.MONDAY_0930_IST, {a})))
+                   for _ in range(5)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(found, [a])
+        self.assertEqual(len(self.store.open_jobs(a)), 1)
+
+    def test_schedule_settings(self):
+        a = self.coach()
+        self.assertEqual(self.store.schedule(a)["enabled"], False)
+        saved = self.store.set_schedule(a, True, 4, 18, days=14, timezone="Europe/London")
+        self.assertEqual({k: saved[k] for k in ("enabled", "weekday", "hour", "days", "timezone")},
+                         {"enabled": True, "weekday": 4, "hour": 18, "days": 14,
+                          "timezone": "Europe/London"})
+        with self.assertRaises(ValueError):
+            self.store.set_schedule(a, True, 0, 9, timezone="Mars/Olympus")
+
+    # ---------- backup ----------
+
+    def drop_schema(self, url, schema):
+        import psycopg
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute(f'DROP SCHEMA "{schema}" CASCADE')
+
+    def test_backup_restores_every_row_into_an_empty_database(self):
+        import tempfile
+
+        from harness.db import MIGRATIONS
+        from harness.db.backup import IDENTITY, TABLES, backup, restore
+        a = self.coach()
+        self.store.set_schedule(a, True, 1, 8)
+        self.store.enqueue(a, "brief", {"days": 7})
+        schema = f"restore_test_{uuid.uuid4().hex[:8]}"
+        url = os.environ.get("DATABASE_URL_UNPOOLED")
+        with tempfile.TemporaryDirectory() as folder:
+            path, manifest = backup(folder)
+            self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+            from harness.db.backup import read
+            _, files = read(path)
+            self.assertNotIn(KEY_A.encode(), b"".join(files.values()))  # keys stay encrypted
+            self.assertIn(a.encode(), files["coaches.csv"])
+            import psycopg
+            with psycopg.connect(url, autocommit=True) as conn:   # an empty copy of the schema
+                conn.execute(f'CREATE SCHEMA "{schema}"')
+                self.addCleanup(self.drop_schema, url, schema)
+                conn.execute(f'SET search_path TO "{schema}", public')
+                conn.execute("CREATE TABLE schema_migrations (name text PRIMARY KEY, "
+                             "applied_at timestamptz NOT NULL DEFAULT now())")
+                for m in sorted(MIGRATIONS.glob("*.sql")):
+                    conn.execute(m.read_text())
+                    conn.execute("INSERT INTO schema_migrations (name) VALUES (%s)", (m.name,))
+            restore(path, url=url, schema=schema)
+            with self.assertRaises(RuntimeError):     # never on top of existing data
+                restore(path, url=url, schema=schema)
+        for table in TABLES:
+            column = "id" if table == "coaches" else "coach_id"
+            ours = self.sql(f"SELECT * FROM {table} WHERE {column} = %s ORDER BY 1, 2", (a,))
+            copy = self.sql(f'SELECT * FROM "{schema}".{table} WHERE {column} = %s ORDER BY 1, 2', (a,))
+            self.assertEqual(ours, copy, table)
+            self.assertEqual(len(self.sql(f'SELECT 1 FROM "{schema}".{table}')),
+                             manifest["tables"][table], table)
+        self.assertEqual(vault.decrypt(*[(r["ciphertext"], r["key_version"]) for r in self.sql(
+            f'SELECT ciphertext, key_version FROM "{schema}".api_keys WHERE coach_id = %s', (a,))][0],
+            owner=a, purpose="api_key:anthropic"), KEY_A)
+        for table in IDENTITY:  # new rows don't collide with restored ids
+            seq = self.sql(f"SELECT pg_get_serial_sequence('\"{schema}\".{table}', 'id') AS s")[0]["s"]
+            biggest = self.sql(f'SELECT coalesce(max(id), 0) AS m FROM "{schema}".{table}')[0]["m"]
+            self.assertGreater(self.sql("SELECT nextval(%s) AS n", (seq,))[0]["n"], biggest)
+
     def test_file_keys_cannot_escape_the_coach_folder(self):
         self.assertEqual(self.files.key("c1", "reports", "../../x.md"),
                          "coaches/c1/reports/.._.._x.md")

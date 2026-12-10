@@ -79,4 +79,13 @@ export type Finding = {
 export type Report = ReportSummary & { findings: Finding[]; download_url: string | null };
 
 // What every server action returns to its form.
+export type Schedule = {
+  enabled: boolean;
+  weekday: number; // 0 = Monday
+  hour: number;
+  days: number;
+  timezone: string;
+  last_run_on: string | null;
+};
+
 export type ActionState = { ok?: boolean; error?: string; message?: string; email?: string } | null;

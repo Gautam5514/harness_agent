@@ -25,6 +25,14 @@ const check = (cond, msg) => { log(cond, msg); if (!cond) failures++; };
   await page.goto(`${BASE}/dashboard`);
   check(page.url().includes("/auth/sign-in"), "signed-out visitor is sent to sign-in");
 
+  // 1b. legal pages are public and linked from sign-up
+  for (const path of ["/terms", "/privacy", "/costs"]) {
+    await page.goto(`${BASE}${path}`);
+    check(page.url().endsWith(path) && (await page.locator("h1").count()) === 1, `${path} is public`);
+  }
+  await page.goto(`${BASE}/auth/sign-up`);
+  check((await page.locator("a[href='/terms']").count()) > 0, "sign-up links to the terms");
+
   // 2. sign up
   await page.goto(`${BASE}/auth/sign-up`);
   await page.fill("#name", "E2E Coach");
@@ -75,6 +83,18 @@ const check = (cond, msg) => { log(cond, msg); if (!cond) failures++; };
   await page.click("form:has(#daily_limit_usd) button[type=submit]");
   await page.getByText("Daily limit saved.").waitFor({ timeout: 30000 });
   check(true, "daily limit saved");
+
+  // 6b. weekly brief
+  await page.goto(`${BASE}/settings/brief`);
+  await page.check("input[name=enabled]");
+  await page.selectOption("#weekday", "4");
+  await page.selectOption("#hour", "7");
+  await page.click("button[type=submit]");
+  await page.getByText("Weekly brief is on.").waitFor({ timeout: 30000 });
+  await page.reload();
+  check((await page.inputValue("#weekday")) === "4" && (await page.inputValue("#hour")) === "7"
+    && (await page.isChecked("input[name=enabled]")), "weekly brief saved and reloads");
+  await shot("03b-weekly-brief");
 
   // 7. dashboard shows progress
   await page.goto(`${BASE}/dashboard`);

@@ -8,7 +8,7 @@ import logging
 import signal
 import time
 
-from . import env
+from . import env, monitoring
 from .runner import Limits, run_job
 
 log = logging.getLogger("harness")
@@ -35,14 +35,25 @@ def handle(storage, job, notify=None):
     return result
 
 
+def sweep(storage):
+    """Once a minute: put crashed jobs back in the queue and start due weekly briefs."""
+    for task in ("requeue_stuck", "enqueue_due_briefs"):
+        try:
+            result = getattr(storage, task)()
+            if task == "enqueue_due_briefs" and result:
+                log.info("queued %d weekly brief(s)", len(result))
+        except Exception as error:  # a DB hiccup must not stop the worker
+            log.error("%s failed: %s", task, type(error).__name__)
+
+
 def run_forever(storage, notify=None, idle_seconds=2.0):
     stop = []
     signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
     last_sweep = 0.0
     while not stop:
         if time.monotonic() - last_sweep > 60:
-            storage.requeue_stuck()
             last_sweep = time.monotonic()
+            sweep(storage)
         job = storage.claim_next()
         if job is None:
             time.sleep(idle_seconds)
@@ -54,6 +65,7 @@ def run_forever(storage, notify=None, idle_seconds=2.0):
 def main():
     env.load()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    monitoring.setup("worker")
     from .db import pool
     from .files import Files
     from .bot import make_notifier

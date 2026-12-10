@@ -10,3 +10,9 @@ __pycache__/
 /personal/reports/
 /personal/resumes/
 /personal/resume.pdf
+
+# Secrets, in any folder (examples are fine)
+.env
+.env.*
+!.env.example
+secrets.env

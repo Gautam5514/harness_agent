@@ -106,6 +106,23 @@ export async function deleteAccount(_: ActionState, form: FormData): Promise<Act
   redirect("/");
 }
 
+// ---------- weekly brief ----------
+
+export async function saveSchedule(_: ActionState, form: FormData): Promise<ActionState> {
+  const weekday = Number(text(form, "weekday"));
+  const hour = Number(text(form, "hour"));
+  const timezone = text(form, "timezone");
+  if (!(weekday >= 0 && weekday <= 6 && hour >= 0 && hour <= 23 && timezone))
+    return { error: "Pick a day, an hour and a time zone." };
+  const enabled = form.get("enabled") === "on";
+  const { error } = await attempt(() =>
+    backend("/api/schedule", { method: "PUT", body: { enabled, weekday, hour, days: 7, timezone } }),
+  );
+  if (error) return { error };
+  refresh();
+  return { ok: true, message: enabled ? "Weekly brief is on." : "Weekly brief is off." };
+}
+
 // ---------- research ----------
 
 export async function askResearch(

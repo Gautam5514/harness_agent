@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import bot as botlogic
-from . import env
+from . import env, monitoring
 from .auth import AuthError, Verifier
 from .engine.context import PROVIDERS
 from .engine.validate import check_key
@@ -71,6 +71,14 @@ class BotIn(BaseModel):
 
 class FeedbackIn(BaseModel):
     feedback: Optional[Literal["useful", "wrong"]]
+
+
+class ScheduleIn(BaseModel):
+    enabled: bool
+    weekday: int = Field(0, ge=0, le=6)      # 0 = Monday
+    hour: int = Field(9, ge=0, le=23)        # in the coach's time zone
+    days: int = Field(7, ge=1, le=31)
+    timezone: str = Field("Asia/Kolkata", min_length=1, max_length=64)
 
 
 # ---------- app ----------
@@ -258,6 +266,20 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
             raise HTTPException(404, "Not found.")
         return {"feedback": body.feedback}
 
+    # ---------- weekly brief ----------
+
+    @app.get("/api/schedule")
+    def get_schedule(cid: str = Depends(coach_id)):
+        return store().schedule(cid)
+
+    @app.put("/api/schedule")
+    def put_schedule(body: ScheduleIn, cid: str = Depends(coach_id)):
+        try:
+            return store().set_schedule(cid, body.enabled, body.weekday, body.hour,
+                                        days=body.days, timezone=body.timezone.strip())
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+
     # ---------- Telegram setup ----------
 
     @app.get("/api/bot")
@@ -352,4 +374,5 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
 
 
 env.load()  # local .env.local / secrets.env; real env vars win
+monitoring.setup("api")
 app = create_app()

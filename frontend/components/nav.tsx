@@ -14,6 +14,7 @@ const SETTINGS = [
   { href: "/settings/profile", label: "Business profile" },
   { href: "/settings/keys", label: "API keys" },
   { href: "/settings/telegram", label: "Telegram" },
+  { href: "/settings/brief", label: "Weekly brief" },
   { href: "/settings/account", label: "Account" },
 ];
 

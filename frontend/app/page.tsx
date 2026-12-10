@@ -55,6 +55,11 @@ export default function Home() {
           </li>
         ))}
       </ol>
+      <footer className="mt-16 flex gap-5 text-sm text-slate-500">
+        <Link href="/costs" className="hover:text-slate-800">How costs work</Link>
+        <Link href="/terms" className="hover:text-slate-800">Terms</Link>
+        <Link href="/privacy" className="hover:text-slate-800">Privacy</Link>
+      </footer>
     </main>
   );
 }

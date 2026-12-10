@@ -5,6 +5,7 @@ Every query filters by coach_id. Writes to a job or report check that the row
 belongs to the coach named in the call.
 """
 
+import datetime as dt
 import json
 import logging
 
@@ -358,6 +359,73 @@ class PostgresStorage:
     def disconnect_bot(self, coach_id):
         with self.pool.connection() as conn:
             conn.execute("DELETE FROM bots WHERE coach_id = %s", (coach_id,))
+
+    # ---------- weekly brief ----------
+
+    def schedule(self, coach_id):
+        """The coach's weekly brief settings, in their own time zone."""
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT s.enabled, s.weekday, s.hour, s.args, s.last_run_on, c.timezone "
+                "FROM coaches c LEFT JOIN schedules s ON s.coach_id = c.id AND s.kind = 'brief' "
+                "WHERE c.id = %s AND c.deleted_at IS NULL", (coach_id,)).fetchone()
+        if not row:
+            return None
+        return {"enabled": bool(row["enabled"]), "weekday": row["weekday"] if row["weekday"] is not None else 0,
+                "hour": row["hour"] if row["hour"] is not None else 9,
+                "days": int((row["args"] or {}).get("days", 7)), "timezone": row["timezone"],
+                "last_run_on": row["last_run_on"]}
+
+    def set_schedule(self, coach_id, enabled, weekday, hour, days=7, timezone=None):
+        with self.pool.connection() as conn, conn.transaction():
+            if timezone:
+                known = conn.execute("SELECT 1 FROM pg_timezone_names WHERE name = %s",
+                                     (timezone,)).fetchone()
+                if not known:
+                    raise ValueError(f"Unknown time zone '{timezone}'.")
+                conn.execute("UPDATE coaches SET timezone = %s WHERE id = %s", (timezone, coach_id))
+            conn.execute(
+                "INSERT INTO schedules (coach_id, kind, weekday, hour, args, enabled) "
+                "VALUES (%s, 'brief', %s, %s, %s, %s) ON CONFLICT (coach_id, kind) DO UPDATE SET "
+                "weekday = EXCLUDED.weekday, hour = EXCLUDED.hour, args = EXCLUDED.args, "
+                "enabled = EXCLUDED.enabled",
+                (coach_id, weekday, hour, json.dumps({"days": days}), bool(enabled)))
+        return self.schedule(coach_id)
+
+    def enqueue_due_briefs(self, now=None):
+        """Queue this week's brief for every coach whose day and hour have come.
+
+        Runs from the worker every minute. last_run_on makes it once a week even with
+        many workers (SKIP LOCKED) or restarts. Coaches without a profile or a usable
+        key are skipped for that week; so is anyone with 3 requests already waiting.
+        """
+        with self.pool.connection() as conn, conn.transaction():
+            rows = conn.execute(
+                """
+                WITH due AS (
+                    SELECT s.coach_id, (%(now)s AT TIME ZONE c.timezone)::date AS local_day
+                    FROM schedules s JOIN coaches c ON c.id = s.coach_id
+                    WHERE s.kind = 'brief' AND s.enabled AND c.deleted_at IS NULL
+                      AND extract(isodow FROM %(now)s AT TIME ZONE c.timezone)::int - 1 = s.weekday
+                      AND extract(hour FROM %(now)s AT TIME ZONE c.timezone)::int >= s.hour
+                      AND (s.last_run_on IS NULL
+                           OR s.last_run_on < (%(now)s AT TIME ZONE c.timezone)::date)
+                    FOR UPDATE OF s SKIP LOCKED
+                ), marked AS (
+                    UPDATE schedules s SET last_run_on = due.local_day FROM due
+                    WHERE s.coach_id = due.coach_id AND s.kind = 'brief'
+                    RETURNING s.coach_id, s.args
+                )
+                INSERT INTO jobs (coach_id, kind, args, source)
+                SELECT m.coach_id, 'brief', m.args, 'schedule' FROM marked m
+                WHERE EXISTS (SELECT 1 FROM coach_profiles p WHERE p.coach_id = m.coach_id)
+                  AND EXISTS (SELECT 1 FROM api_keys k WHERE k.coach_id = m.coach_id
+                              AND k.status <> 'rejected')
+                  AND (SELECT count(*) FROM jobs j WHERE j.coach_id = m.coach_id
+                       AND j.status IN ('queued', 'running')) < 3
+                RETURNING id, coach_id
+                """, {"now": now or dt.datetime.now(dt.timezone.utc)}).fetchall()
+        return rows
 
     # ---------- dashboard helpers ----------
 

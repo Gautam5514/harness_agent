@@ -47,6 +47,13 @@ export function AuthForm({ mode, action }: {
               {signUp ? "Create account" : "Sign in"}
             </SubmitButton>
           </form>
+          {signUp && (
+            <p className="mt-4 text-center text-xs text-slate-500">
+              By creating an account you agree to the{" "}
+              <Link href="/terms" className="underline">Terms</Link> and{" "}
+              <Link href="/privacy" className="underline">Privacy policy</Link>.
+            </p>
+          )}
         </div>
         <p className="mt-6 text-center text-sm text-slate-500">
           {signUp ? "Already have an account? " : "New here? "}

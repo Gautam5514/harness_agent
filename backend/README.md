@@ -1,7 +1,7 @@
 # Harness for coaches: backend
 
-The research engine for the SaaS version, separate from the personal agent in the
-folder above. See [../docs/SAAS_PLAN.md](../docs/SAAS_PLAN.md) for the full plan.
+The research engine for the SaaS version, separate from the personal agent in
+`../personal/`. See [../docs/SAAS_PLAN.md](../docs/SAAS_PLAN.md) for the full plan.
 
 Nothing here reads `.env`, `config.toml` or global state. Every job is given one
 coach's profile, keys and limits, so many coaches can share one server safely.
@@ -129,6 +129,33 @@ Needs `HARNESS_PUBLIC_URL=https://…` (Telegram only calls HTTPS). Optional:
 Tests: `tests/test_bot_auth.py` (offline) and `tests/test_api.py` (Neon dev branch,
 real Neon Auth sign-in, fake Telegram and AI).
 
+## Phase 1: weekly brief, monitoring, backups
+
+**Weekly brief.**
+- A coach picks a day, an hour and a time zone (dashboard → Weekly brief, `PUT /api/schedule`).
+- The worker checks every minute (`enqueue_due_briefs`) and queues one `brief` job when that time comes in the coach's time zone.
+- `schedules.last_run_on` keeps it to once a week, even with several workers or restarts.
+- Coaches without a profile or a working key are skipped for that week.
+- The result goes to their Telegram, if one is connected, and always to Reports.
+- No extra process is needed: running the worker is enough.
+
+**Error reports (Sentry).**
+- Set `SENTRY_DSN`, plus `HARNESS_ENV=production`, for the API and the worker. Without the DSN it stays off.
+- What gets sent: error types, stack traces and log lines (`harness/monitoring.py`).
+- Never sent: request bodies, headers, cookies, stack variables or AI prompts.
+- Anything shaped like an API key, bot token, JWT or database URL is masked as `[hidden]`.
+
+**Backups.** There are two layers:
+1. Neon point-in-time restore. It covers everything, including sign-in data. Restore to a new branch from the Neon console or with `neon branches restore`.
+2. Our own copy of the app tables, taken from one consistent snapshot:
+   ```sh
+   python -m harness.db backup              # backups/harness-<branch>-<time>.tar.gz (chmod 600)
+   python -m harness.db restore FILE --yes  # only into an EMPTY, migrated branch
+   ```
+   - API keys and bot tokens stay encrypted in the file.
+   - A backup is useless without `secrets.env` (`HARNESS_MASTER_KEYS`), so keep a copy of that file in a password manager.
+   - Sign-in tables (`neon_auth`) are left out of this file on purpose. Neon's restore covers them.
+
 ## Use it from code
 
 ```python
@@ -178,6 +205,14 @@ These tests run offline, with no network calls and no cost. Between them they co
 - one job at a time per coach
 - clear error messages
 - isolation between coaches: each coach's key, reports and memory stay separate, including when 8 coaches run at the same time
+
+**Tenant isolation.** `tests/test_isolation.py` acts as coach B and:
+- calls every endpoint against coach A's ids;
+- runs B's own research;
+- deletes B's account;
+- then checks that every row of A, in every table, is unchanged.
+
+Run it after any change to the API or `storage/postgres.py`.
 
 ## Rules that must stay true
 

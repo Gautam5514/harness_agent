@@ -13,7 +13,8 @@ app/
     dashboard/             setup checklist, spend, recent reports
     ask/                   start research, live job status
     reports/, reports/[id] report list and detail (findings, sources, feedback)
-    settings/profile|keys|telegram|account
+    settings/profile|keys|telegram|brief|account
+  (legal)/terms, privacy, costs   public pages; company name and email from LEGAL_ENTITY_NAME, SUPPORT_EMAIL
 components/                ui.tsx (buttons, cards, inputs), nav, auth form
 lib/
   auth/server.ts           createNeonAuth instance (+ getSession helper)

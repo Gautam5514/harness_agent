@@ -309,9 +309,10 @@ The new engine is in `backend/` on the `saas` branch. The personal agent is unch
 - [x] Task types: `question`, `brief`, `competitor` (`report` comes later)
 - [x] Findings memory with "only what's new"
 - [x] Next.js pages: sign-up and sign-in, setup checklist, ask research, reports list, report page, settings (profile, keys, Telegram, account)
-- [ ] Weekly brief scheduler
-- [ ] Sentry, backups, and a tenant-isolation test
-- [ ] Terms, privacy policy, and a cost explanation page
+- [x] Weekly brief scheduler (in the worker; coach picks day, hour and time zone)
+- [x] Sentry (secrets masked), backups (Neon restore + `python -m harness.db backup`), and a tenant-isolation test
+- [x] Terms, privacy policy, and a cost explanation page (drafts: get a lawyer to check them before launch)
+- [ ] Deploy: frontend on Vercel, API and worker on a server, Neon production branch
 - [ ] **Run it with real coaches you know personally.** Watch them onboard and note where they get stuck.
 
 ### Phase 2: Public launch (3 to 4 weeks after the pilot)
