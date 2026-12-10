@@ -161,6 +161,29 @@ real Neon Auth sign-in, fake Telegram and AI).
    - A backup is useless without `secrets.env` (`HARNESS_MASTER_KEYS`), so keep a copy of that file in a password manager.
    - Sign-in tables (`neon_auth`) are left out of this file on purpose. Neon's restore covers them.
 
+## Telegram: one-tap setup
+
+Coaches get their own bot without copying a token (Telegram "Managed Bots"):
+
+1. In the dashboard the coach taps **Create my assistant**. That opens `t.me/<setup bot>?start=<code>`, and the code tells us which coach this Telegram account belongs to.
+2. The setup bot replies with a **✨ Create my assistant** button. The name and username are pre-filled and the coach can change them. Telegram shows its own confirm screen.
+3. Telegram sends a `managed_bot` update to `POST /tg/setup`. We then:
+   - fetch the token (`getManagedBotToken`) and store it encrypted;
+   - set the new bot's webhook;
+   - pair the bot with the coach who created it;
+   - set its commands and description.
+4. The setup bot replies with an **Open @their_bot** button.
+
+Pasting a token from @BotFather still works. It is the fallback, and both paths share `attach_bot`.
+
+**One-time setup (per environment):**
+1. In @BotFather create the setup bot (e.g. `@HarnessSetupBot`).
+2. Open the BotFather Mini App (`https://t.me/BotFather?startapp`), pick that bot and turn on **Bot Management Mode**.
+3. Put its token in `HARNESS_SETUP_BOT_TOKEN`, and the server's address in `HARNESS_PUBLIC_URL` (must be `https://`).
+4. Run `python -m harness.setupbot`. It checks the bot and points its webhook at `/tg/setup`.
+
+Without `HARNESS_SETUP_BOT_TOKEN` the dashboard offers only the paste-a-token flow.
+
 ## Use it from code
 
 ```python

@@ -38,7 +38,10 @@ export type BotInfo = {
   status: string;
   paired: boolean;
   pairing_link: string | null;
+  managed: boolean;
 } | null;
+
+export type SetupStart = { link?: string; qr?: string; error?: string };
 
 export type JobKind = "question" | "brief" | "competitor";
 

@@ -65,9 +65,9 @@ class Bot:
     def me(self):
         return self.call("getMe")
 
-    def set_webhook(self, url, secret):
+    def set_webhook(self, url, secret, updates=("message",)):
         return self.call("setWebhook", url=url, secret_token=secret,
-                         allowed_updates=["message"], drop_pending_updates=True,
+                         allowed_updates=list(updates), drop_pending_updates=True,
                          max_connections=10)
 
     def delete_webhook(self):
@@ -79,13 +79,16 @@ class Bot:
         except TelegramError:
             pass
 
-    def send(self, chat_id, text, html=True):
-        """Send text, split into Telegram-sized parts at line breaks."""
+    def send(self, chat_id, text, html=True, reply_markup=None):
+        """Send text, split into Telegram-sized parts at line breaks. Buttons
+        (reply_markup) go on the last part."""
+        parts = split(text)
         sent = []
-        for part in split(text):
+        for i, part in enumerate(parts):
             sent.append(self.call("sendMessage", chat_id=chat_id, text=part,
                                   parse_mode="HTML" if html else None,
-                                  link_preview_options={"is_disabled": True}))
+                                  link_preview_options={"is_disabled": True},
+                                  reply_markup=reply_markup if i == len(parts) - 1 else None))
         return sent
 
     def send_document(self, chat_id, filename, data, caption=""):

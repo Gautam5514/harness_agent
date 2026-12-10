@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth/server";
 import { attempt, backend } from "@/lib/backend";
-import type { ActionState, BotInfo, Job, JobKind, Provider } from "@/lib/types";
+import { qrSvg } from "@/lib/qr";
+import type { ActionState, BotInfo, Job, JobKind, Provider, SetupStart } from "@/lib/types";
 
 // Every mutation goes through the backend API; nothing writes to the database here.
 
@@ -72,6 +73,19 @@ export async function connectBot(_: ActionState, form: FormData): Promise<Action
   if (error) return { error };
   refresh();
   return { ok: true, message: "Bot connected. Now tap the link below to pair it with your Telegram." };
+}
+
+export async function startTelegramSetup(): Promise<SetupStart> {
+  const { data, error } = await attempt(() =>
+    backend<{ link: string; setup_bot: string }>("/api/bot/setup", { method: "POST" }),
+  );
+  if (error || !data) return { error: error ?? "Couldn't start the setup. Try again." };
+  return { link: data.link, qr: await qrSvg(data.link) };
+}
+
+export async function getBot(): Promise<BotInfo> {
+  const { data } = await attempt(() => backend<BotInfo>("/api/bot"));
+  return data ?? null;
 }
 
 export async function newPairingLink() {

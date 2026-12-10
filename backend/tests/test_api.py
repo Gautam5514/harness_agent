@@ -27,7 +27,7 @@ OWNER, STRANGER = 111111, 222222
 
 class FakeBot:
     """Stands in for harness.telegram.Bot. Shared log of everything 'sent'."""
-    sent, webhooks, deleted = [], {}, []
+    sent, webhooks, deleted, calls, markups = [], {}, [], [], []
 
     def __init__(self, token):
         self.id = int(token.split(":")[0])
@@ -35,7 +35,13 @@ class FakeBot:
     def me(self):
         return {"id": self.id, "is_bot": True, "username": f"coach{self.id}_bot"}
 
-    def set_webhook(self, url, secret):
+    def call(self, method, **params):
+        FakeBot.calls.append((self.id, method, params))
+        if method == "getManagedBotToken":
+            return f"{params['user_id']}:" + "M" * 35
+        return True
+
+    def set_webhook(self, url, secret, updates=("message",)):
         FakeBot.webhooks[self.id] = (url, secret)
 
     def delete_webhook(self):
@@ -44,8 +50,9 @@ class FakeBot:
     def typing(self, chat_id):
         pass
 
-    def send(self, chat_id, text, html=True):
+    def send(self, chat_id, text, html=True, reply_markup=None):
         FakeBot.sent.append((self.id, chat_id, text))
+        FakeBot.markups.append((self.id, chat_id, reply_markup))
 
     def send_document(self, chat_id, name, data, caption=""):
         FakeBot.sent.append((self.id, chat_id, f"[file {name} {len(data)}B]"))

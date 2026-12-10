@@ -4,6 +4,7 @@ Run from the backend/ folder:  .venv/bin/python -m unittest discover -s tests -v
 """
 
 import datetime as dt
+import os
 import json
 import threading
 import unittest
@@ -11,6 +12,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 import anthropic
+
+# Tests never report to Sentry, even when secrets.env has a DSN. Every test module
+# imports this file; env.load() only fills unset variables, so the empty value wins.
+os.environ["SENTRY_DSN"] = ""
 import httpx2 as httpx
 
 from harness import CoachProfile, Limits, ProfileError, run_job

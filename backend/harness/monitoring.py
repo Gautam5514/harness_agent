@@ -81,7 +81,9 @@ def setup(component):
         server_name=component,
         # only what we list, so nothing new starts recording on an SDK upgrade
         auto_enabling_integrations=False,
-        integrations=[StarletteIntegration(), FastApiIntegration(), AnthropicIntegration(),
+        # only real crashes (500); 502/503 are messages we send on purpose
+        integrations=[StarletteIntegration(failed_request_status_codes={500}),
+                      FastApiIntegration(failed_request_status_codes={500}), AnthropicIntegration(),
                       LoggingIntegration(level=logging.INFO, event_level=logging.ERROR)],
         max_request_body_size="never",
         data_collection={"user_info": False, "http_bodies": [], "database_query_data": False,

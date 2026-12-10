@@ -181,7 +181,7 @@ Each coach gets **their own bot**, with their name, photo and username. It feels
 - Our manager bot receives a `managed_bot` update, calls `getManagedBotToken` and stores the token encrypted.
 - **The coach never copies a token.** This is the biggest onboarding improvement available.
 - Use `replaceManagedBotToken` if a token leaks.
-- I have only read the changelog and features page, not the full method reference. Build a 1-hour prototype first to confirm the exact fields.
+- Built: `backend/harness/setupbot.py`. The dashboard link `t.me/<setup bot>?start=<code>` tells the setup bot which coach this is; its `request_managed_bot` keyboard button opens Telegram's create screen; on the `managed_bot` update we fetch the token, set the webhook, pair the creator and set commands and description.
 
 **Option B (fallback): paste a BotFather token**
 - The coach creates a bot in @BotFather and pastes the token into the dashboard.
@@ -317,7 +317,7 @@ The new engine is in `backend/` on the `saas` branch. The personal agent is unch
 
 ### Phase 2: Public launch (3 to 4 weeks after the pilot)
 - [ ] Payments (Razorpay and Stripe), trial, and plans
-- [ ] Managed Bots one-tap setup
+- [x] Managed Bots one-tap setup (setup bot + `managed_bot` updates; token paste stays as fallback)
 - [ ] PDF reports with the coach's logo
 - [ ] Document uploads used as background
 - [ ] "Useful" and "wrong" feedback on findings, used to improve the next briefs

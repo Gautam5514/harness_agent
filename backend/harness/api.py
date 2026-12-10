@@ -19,12 +19,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import bot as botlogic
+from . import setupbot
 from . import env, monitoring
 from .auth import AuthError, Verifier
 from .engine.context import PROVIDERS
 from .engine.validate import check_key
 from .profile import CoachProfile, ProfileError
-from .telegram import Bot, TelegramError, new_webhook_secret, valid_token
+from .telegram import Bot, TelegramError, valid_token
 
 log = logging.getLogger("harness")
 MAX_WEBHOOK_BYTES = 1_000_000
@@ -284,6 +285,21 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
 
     # ---------- Telegram setup ----------
 
+    setup_info = {}
+
+    def setup_bot_username():
+        """The setup bot's @username, or "" when one-tap setup isn't configured."""
+        token = setupbot.token()
+        if not token:
+            return ""
+        if setup_info.get("token") != token:
+            try:
+                setup_info.update(token=token, username=bot_factory(token).me().get("username", ""))
+            except TelegramError as error:
+                log.warning("setup bot unreachable: %s", error)
+                return ""
+        return setup_info["username"]
+
     @app.get("/api/bot")
     def get_bot(cid: str = Depends(coach_id)):
         row = store().bot(cid)
@@ -292,7 +308,23 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
         link = (botlogic.deep_link(row["username"], row["pairing_code"])
                 if row["pairing_code"] else None)
         return {"username": row["username"], "status": row["status"], "paired": row["paired"],
-                "pairing_link": link}
+                "pairing_link": link, "managed": bool(row.get("managed"))}
+
+    @app.get("/api/bot/setup")
+    def setup_options(cid: str = Depends(coach_id)):
+        return {"one_tap": bool(setup_bot_username())}
+
+    @app.post("/api/bot/setup")
+    def start_setup(cid: str = Depends(coach_id)):
+        """One-tap setup: a link that opens our setup bot and tells it who this coach is."""
+        base_url()  # fail early and clearly when Telegram can't reach this server yet
+        username = setup_bot_username()
+        if not username:
+            raise HTTPException(503, "One-tap setup isn't available right now. "
+                                     "Paste a token from @BotFather instead.")
+        code = setupbot.new_code()
+        store().new_setup_code(cid, code)
+        return {"link": f"https://t.me/{username}?start={code}", "setup_bot": username}
 
     @app.post("/api/bot")
     def connect_bot(body: BotIn, cid: str = Depends(coach_id)):
@@ -301,25 +333,21 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
             raise HTTPException(422, "That doesn't look like a bot token from @BotFather.")
         url = base_url()
         try:
-            bot = bot_factory(token)
-            info = bot.me()
+            info = bot_factory(token).me()
         except TelegramError as error:
             raise HTTPException(422, f"Telegram didn't accept this token: {error}") from None
         if not info.get("is_bot") or str(info.get("id")) != token.split(":")[0]:
             raise HTTPException(422, "This token is not for a bot.")
-        s = store()
-        secret, code = new_webhook_secret(), botlogic.new_pairing_code()
+        if info.get("username") and info["username"] == setup_bot_username():
+            raise HTTPException(422, "That's our setup bot. Paste the token of your own bot.")
         try:
-            s.connect_bot(cid, info["id"], info.get("username", ""), token, sha256(secret), code)
+            code = setupbot.attach_bot(store(), cid, token, info, bot_factory, url)
         except PermissionError as error:
             raise HTTPException(409, str(error)) from None
-        try:
-            bot.set_webhook(f"{url}/tg/{info['id']}", secret)
         except TelegramError as error:
-            s.disconnect_bot(cid)
             raise HTTPException(502, f"Telegram didn't accept the webhook: {error}") from None
         return {"username": info.get("username"), "status": "pending", "paired": False,
-                "pairing_link": botlogic.deep_link(info.get("username", ""), code)}
+                "pairing_link": botlogic.deep_link(info.get("username", ""), code), "managed": False}
 
     @app.post("/api/bot/pairing")
     def new_pairing(cid: str = Depends(coach_id)):
@@ -343,7 +371,24 @@ def create_app(storage=None, verifier=None, bot_factory=Bot, key_checker=check_k
         s.disconnect_bot(cid)
         return {"deleted": True}
 
-    # ---------- Telegram webhook ----------
+    # ---------- Telegram webhooks ----------
+
+    @app.post("/tg/setup")  # before /tg/{telegram_bot_id}, which would also match
+    def setup_webhook(request: Request, update: dict = Body(...)):
+        size = int(request.headers.get("content-length") or 0)
+        if size > MAX_WEBHOOK_BYTES:
+            raise HTTPException(413, "Too large.")
+        token = setupbot.token()
+        given = request.headers.get("x-telegram-bot-api-secret-token", "")
+        if not token or not given or not hmac.compare_digest(given, setupbot.webhook_secret(token)):
+            raise HTTPException(401, "Unauthorized.")
+        try:
+            outcome = setupbot.handle_setup_update(store(), update, bot_factory(token), bot_factory,
+                                                   base_url)
+        except Exception as error:  # answer 200 anyway, or Telegram retries forever
+            log.error("setup webhook failed: %s", type(error).__name__, exc_info=True)
+            outcome = "error"
+        return {"ok": True, "outcome": outcome}
 
     @app.post("/tg/{telegram_bot_id}")
     def webhook(telegram_bot_id: int, request: Request, update: dict = Body(...)):

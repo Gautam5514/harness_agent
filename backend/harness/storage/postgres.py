@@ -283,8 +283,11 @@ class PostgresStorage:
     # ---------- Telegram bots ----------
 
     def connect_bot(self, coach_id, telegram_bot_id, username, token, webhook_secret_hash,
-                    pairing_code):
+                    pairing_code, managed=False, owner_chat_id=None):
+        """Store a coach's bot (token encrypted). With owner_chat_id the bot is paired at
+        once (one-tap setup knows who created it); otherwise it waits for the pairing code."""
         cipher, version = vault.encrypt(token, owner=coach_id, purpose="bot_token")
+        status = "active" if owner_chat_id else "pending"
         with self.pool.connection() as conn:
             taken = conn.execute("SELECT coach_id FROM bots WHERE telegram_bot_id = %s",
                                  (telegram_bot_id,)).fetchone()
@@ -292,22 +295,23 @@ class PostgresStorage:
                 raise PermissionError("This bot is already connected to another account.")
             conn.execute(
                 "INSERT INTO bots (coach_id, telegram_bot_id, username, token_cipher, key_version, "
-                "webhook_secret_hash, pairing_code, pairing_created_at, status) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, now(), 'pending') "
+                "webhook_secret_hash, pairing_code, pairing_created_at, status, owner_chat_id, managed) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, now(), %s, %s, %s) "
                 "ON CONFLICT (coach_id) DO UPDATE SET telegram_bot_id = EXCLUDED.telegram_bot_id, "
                 "username = EXCLUDED.username, token_cipher = EXCLUDED.token_cipher, "
                 "key_version = EXCLUDED.key_version, webhook_secret_hash = EXCLUDED.webhook_secret_hash, "
                 "pairing_code = EXCLUDED.pairing_code, pairing_created_at = now(), "
-                "owner_chat_id = NULL, status = 'pending', last_update_id = NULL",
+                "owner_chat_id = EXCLUDED.owner_chat_id, status = EXCLUDED.status, "
+                "managed = EXCLUDED.managed, last_update_id = NULL",
                 (coach_id, telegram_bot_id, username, cipher, version, webhook_secret_hash,
-                 pairing_code))
+                 pairing_code, status, owner_chat_id, managed))
 
     def bot(self, coach_id):
         """Bot info for the dashboard. No token."""
         with self.pool.connection() as conn:
             return conn.execute(
                 "SELECT telegram_bot_id, username, status, owner_chat_id IS NOT NULL AS paired, "
-                "pairing_code FROM bots WHERE coach_id = %s", (coach_id,)).fetchone()
+                "pairing_code, managed FROM bots WHERE coach_id = %s", (coach_id,)).fetchone()
 
     def bot_by_telegram_id(self, telegram_bot_id):
         """For the webhook: the bot row incl. secret hash. Token stays encrypted."""
@@ -359,6 +363,37 @@ class PostgresStorage:
     def disconnect_bot(self, coach_id):
         with self.pool.connection() as conn:
             conn.execute("DELETE FROM bots WHERE coach_id = %s", (coach_id,))
+
+    # ---------- one-tap Telegram setup ----------
+
+    def new_setup_code(self, coach_id, code):
+        """A fresh code for t.me/<setup bot>?start=<code>; older ones stop working."""
+        with self.pool.connection() as conn, conn.transaction():
+            conn.execute("DELETE FROM setup_codes WHERE coach_id = %s OR "
+                         "created_at < now() - interval '1 day'", (coach_id,))
+            conn.execute("INSERT INTO setup_codes (code, coach_id) VALUES (%s, %s)", (code, coach_id))
+
+    def link_telegram_user(self, code, telegram_user_id, minutes=30):
+        """Use a setup code: remember this Telegram account as the coach's. -> coach id or None.
+        One Telegram account belongs to one coach; a newer link moves it."""
+        with self.pool.connection() as conn, conn.transaction():
+            row = conn.execute(
+                "DELETE FROM setup_codes WHERE code = %s AND "
+                "created_at > now() - make_interval(mins => %s) RETURNING coach_id",
+                (code, minutes)).fetchone()
+            if not row:
+                return None
+            conn.execute("UPDATE coaches SET telegram_user_id = NULL "
+                         "WHERE telegram_user_id = %s AND id <> %s", (telegram_user_id, row["coach_id"]))
+            conn.execute("UPDATE coaches SET telegram_user_id = %s WHERE id = %s",
+                         (telegram_user_id, row["coach_id"]))
+            return str(row["coach_id"])
+
+    def coach_by_telegram_user(self, telegram_user_id):
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT id FROM coaches WHERE telegram_user_id = %s "
+                               "AND deleted_at IS NULL", (telegram_user_id,)).fetchone()
+        return str(row["id"]) if row else None
 
     # ---------- weekly brief ----------
 
