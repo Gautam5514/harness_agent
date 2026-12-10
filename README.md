@@ -69,3 +69,14 @@ Mac band ho to run nahi hoga. Sleep mein ho to jaagne par chalega.
 - Order `config.toml` ke `providers` mein. Pehla fail ho to agla.
 - Telegram: `/model groq` se sirf Groq, `/model auto` se wapas.
 - `daily_budget_usd` sirf Anthropic ka kharcha ginta hai.
+
+## Testing and errors
+
+```sh
+.venv/bin/python -m unittest discover -s tests -v   # offline: no API, email or Telegram
+```
+
+- A task that crashes is marked FAILED in the report; the full traceback goes to `data/errors.log`.
+- Only one run at a time. Telegram Send/Discard waits while a run is going, so an email can never be sent twice.
+- Telegram chat spend is kept in `data/bot_spend.json` and counts toward `daily_budget_usd`.
+- `[agent] search_effort` (default "medium") sets how hard searches work; `max_fetches` limits page reads.

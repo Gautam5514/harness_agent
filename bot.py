@@ -98,15 +98,21 @@ def show_draft(chat, d):
 # ---------- tools Claude can use ----------
 
 def spent_today():
-    return agent.load_state().get("spend", {}).get(str(dt.date.today()), 0)
+    return agent.spend_today(agent.load_state())
 
 
 def add_spend(amount):
-    state = agent.load_state()
-    spend = state.setdefault("spend", {})
+    """Chat spend lives in its own file, so it never races with a running search."""
+    try:
+        spend = json.loads(agent.BOT_SPEND_FILE.read_text())
+    except (OSError, ValueError):
+        spend = {}
     today = str(dt.date.today())
     spend[today] = spend.get(today, 0) + amount
-    agent.save_state(state)
+    DATA.mkdir(exist_ok=True)
+    tmp = agent.BOT_SPEND_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(spend))
+    tmp.replace(agent.BOT_SPEND_FILE)
 
 
 def tool_status(config, chat, args):
@@ -130,6 +136,8 @@ def tool_search(config, chat, args):
     before = {d["id"] for d in agent.load_state()["drafts"]}
     try:
         agent.run(quick, [args["kind"]])
+    except agent.Busy as error:
+        return str(error)
     except SystemExit as error:
         return f"Search failed: {error}"
     report = max(agent.REPORTS.glob("*.md"), key=lambda p: p.stat().st_mtime)
@@ -151,6 +159,14 @@ def tool_resume(config, chat, args):
 
 
 def tool_draft(config, chat, args):
+    try:
+        with agent.state_lock():
+            return _tool_draft(config, chat, args)
+    except agent.Busy as error:
+        return str(error)
+
+
+def _tool_draft(config, chat, args):
     state = agent.load_state()
     target = {"company": args["company"], "title": args["role"], "email": args["email"],
               "source_url": args["source_url"], "why_fit": args["notes"]}
@@ -281,6 +297,14 @@ def claude_answer(config, chat, history, system, text):
 
 def on_button(config, chat, query):
     api("answerCallbackQuery", {"callback_query_id": query["id"]})
+    try:
+        with agent.state_lock():
+            return _on_button(config, chat, query)
+    except agent.Busy as error:
+        return say(chat, str(error))
+
+
+def _on_button(config, chat, query):
     action, _, number = query.get("data", "").partition(":")
     state = agent.load_state()
     draft = next((d for d in state["drafts"] if str(d["id"]) == number), None)
