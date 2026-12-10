@@ -1,9 +1,12 @@
-.env
-config.toml
-resume.pdf
-data/
-reports/
+# Python
 .venv/
 __pycache__/
-resumes/
 *.pyc
+
+# Personal agent: private data and keys
+/personal/.env
+/personal/config.toml
+/personal/data/
+/personal/reports/
+/personal/resumes/
+/personal/resume.pdf
