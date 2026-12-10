@@ -292,12 +292,14 @@ Because coaches bring their own key, your cost per coach is small: servers, data
 
 ## 11. Roadmap
 
-### Phase 0: Prepare the code (1 week)
-- [ ] Commit the current code to git and tag it `personal-v1`.
-- [ ] Split `agent.py` into a package: `engine/` (research, providers, cleaning), `tasks/` and `storage/`.
-- [ ] Remove the job-hunting, clothes and email-outreach parts from the SaaS branch.
-- [ ] Make `research()` take a `profile` object and an `api_key` as arguments, instead of reading `config.toml` and `.env`.
-- [ ] Make the existing 30 tests pass on the new structure.
+### Phase 0: Prepare the code (1 week) ✅ done 10 Dec 2026
+The new engine is in `saas/` on the `saas` branch. The personal agent is unchanged and still runs. See `saas/README.md`.
+
+- [x] Commit the current code to git and tag it `personal-v1`.
+- [x] Split `agent.py` into a package: `engine/` (research, providers, cleaning), `tasks/` and `storage/`.
+- [x] Remove the job-hunting, clothes and email-outreach parts from the SaaS branch.
+- [x] Make `research()` take a `profile` object and an `api_key` as arguments, instead of reading `config.toml` and `.env`.
+- [x] Make the existing 30 tests pass on the new structure.
 
 ### Phase 1: MVP for 5 to 10 pilot coaches (3 to 5 weeks)
 - [ ] Postgres schema (section 8) and migrations

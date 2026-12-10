@@ -6,3 +6,4 @@ reports/
 .venv/
 __pycache__/
 resumes/
+*.pyc
